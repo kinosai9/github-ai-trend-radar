@@ -609,6 +609,11 @@ def render(args: argparse.Namespace) -> int:
         except AttributeError:  # backwards-compatible test doubles
             overview_client = LLMClient(LLMConfig.from_env(stage="report"))
         report = enrich_editorial_judgement(report, overview_client)
+    if args.period == "weekly" and getattr(args, "weekly_community", False):
+        from github_ai_trend_radar.renderers.weekly_community import enrich_weekly_community
+
+        community_client = LLMClient.for_stage("report") if getattr(args, "enrich_report", False) else None
+        enrich_weekly_community(report, community_client)
     report = attach_issue_links(report)
 
     output_format = getattr(args, "format", "all")
@@ -954,6 +959,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--enrich-overview", dest="enrich_overview", action="store_true", help="Use LLM overview enrichment when --render is used.")
     run_parser.add_argument("--no-enrich-overview", dest="enrich_overview", action="store_false", help="Disable overview enrichment.")
     run_parser.add_argument("--report-enrich-top-n", type=int, default=10, help="Maximum displayed projects enriched for the report.")
+    run_parser.add_argument("--weekly-community", action="store_true", help="Collect Trending and community feedback for the weekly report.")
     run_parser.set_defaults(enrich_report=False)
     run_parser.set_defaults(enrich_overview=False)
     run_parser.set_defaults(handler=run)

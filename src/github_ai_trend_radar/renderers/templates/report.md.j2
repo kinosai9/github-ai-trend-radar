@@ -42,6 +42,19 @@
 - 分数：趋势 {{ item.trend_score | default("未提供", true) }} · 价值 {{ item.value_score | default("未提供", true) }} · 雷达 {{ item.radar_score | default("未提供", true) }}{% if item.llm_adjusted_score is defined %} · LLM {{ item.llm_adjusted_score }}{% endif %}
 
 - 分析来源：{{ item.analysis_source | default("规则评分", true) }}
+{% if item.weekly_trending is defined %}
+- GitHub 周榜 #{{ item.weekly_trending.rank }}：{{ item.weekly_trending.assessment }}
+{% endif %}
+{% if item.community_feedback is defined %}
+- 用户在要什么（近 7 天更新样本，互动数为累计值）。Issues {{ item.community_feedback.sources.issues }}，Discussions {{ item.community_feedback.sources.discussions }}。
+{% if item.community_feedback.sample_only %}- 原帖选读，需求尚未归纳。
+{% endif %}
+{% for signal in item.community_feedback["items"] %}
+- [{{ signal.id }}]({{ signal.url }}) · {{ "本周新帖" if signal.new_this_week else "近期更新" }} · {{ signal.comments }} 条评论 / {{ signal.votes }} 个赞。{{ signal.summary }}
+{% else %}
+- 暂无可展示的反馈。
+{% endfor %}
+{% endif %}
 {% endmacro %}
 
 ## 趋势突破
@@ -67,6 +80,16 @@
 {% else %}
 本期暂无长期观察项目。
 {% endfor %}
+
+{% if report.weekly_community is defined %}
+## GitHub 周榜 · AI 新发现
+
+{% for item in report.weekly_community.trending %}
+- [{{ item.repo }}]({{ item.url }}) · 周榜 #{{ item.rank }}{% if item.weekly_stars is not none %} · 新增 {{ item.weekly_stars }} Star{% endif %}。{% if item.in_main_report %}项目介绍和评价见正文卡片。{% else %}{{ item.intro }} {{ item.assessment }}{% endif %}
+{% else %}
+{{ report.weekly_community.trending_status }}，暂无可展示项目。
+{% endfor %}
+{% endif %}
 
 {% if report.config.show_noise_section %}
 ## 已过滤信号摘要

@@ -63,6 +63,16 @@ def render_pushplus_summary(report: dict[str, Any], *, full_report_url: str, ful
     for key, title in PUSH_SECTIONS.items():
         if selected[key] or key == "breakout":
             parts.append(_projects(title, selected[key], show_action=True))
+    community = report.get("weekly_community")
+    if community is not None:
+        trending = community.get("trending", [])
+        names = "、".join(_e(item["repo"]) for item in trending)
+        parts.append(_section("GitHub 周榜 · AI 新发现",
+                              f"<p>{names or _e(community['trending_status'])}。项目介绍和评价见全文。</p>"))
+        feedback_count = sum(len(item.get("community_feedback", {}).get("items", []))
+                             for item in report.get("sections", {}).get("deep_research", []))
+        if feedback_count:
+            parts.append(f"<p>值得深研项目收录 {feedback_count} 条社区反馈，原帖见全文。</p>")
     if full_report_is_url:
         parts.append(
             "<p style='margin:18px 0;padding:12px;background:#f1f3f5;border-left:3px solid #0a1f3d;'>"

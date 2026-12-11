@@ -13,7 +13,7 @@ from github_ai_trend_radar.storage.files import ensure_directory
 def render_html(report: dict[str, Any]) -> str:
     env = Environment(
         loader=PackageLoader("github_ai_trend_radar", "renderers/templates"),
-        autoescape=select_autoescape(["html", "xml"]),
+        autoescape=select_autoescape(["html", "xml", "j2"]),
         trim_blocks=True,
         lstrip_blocks=True,
     )

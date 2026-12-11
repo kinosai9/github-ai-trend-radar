@@ -147,6 +147,9 @@ jobs:
             --report-enrich-top-n 10
             --render
           )
+          if [[ "$PERIOD" == "weekly" ]]; then
+            args+=(--weekly-community)
+          fi
           if [[ "$USE_LLM" == "true" ]]; then
             args+=(--use-llm)
           fi
@@ -188,9 +191,22 @@ jobs:
           enablement: true
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        id: pages_artifact
+        uses: actions/upload-pages-artifact@v5
         with:
+          name: github-pages
           path: site
+
+      - name: Verify Pages artifact upload
+        shell: bash
+        env:
+          PAGES_ARTIFACT_ID: ${{ steps.pages_artifact.outputs.artifact_id }}
+        run: |
+          if [[ ! "$PAGES_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Pages upload did not return an artifact ID for github-pages."
+            exit 1
+          fi
+          echo "Uploaded github-pages artifact ID: $PAGES_ARTIFACT_ID"
 
       - name: Deploy Pages
         id: deployment
