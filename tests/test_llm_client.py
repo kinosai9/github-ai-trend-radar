@@ -130,6 +130,53 @@ def test_openai_compatible_response_parse():
     assert result.usage == {"total_tokens": 3}
 
 
+def test_deepseek_weekly_json_disables_thinking_and_retries_truncation_once():
+    from types import SimpleNamespace
+
+    payloads = []
+    choices = iter([
+        {"message": {"content": '{"items":[{"repo":"owner/'}, "finish_reason": "length"},
+        {"message": {"content": '{"items":[{"repo":"owner/tool"}]}'}, "finish_reason": "stop"},
+    ])
+
+    class Session:
+        def post(self, url, *, json, **kwargs):
+            payloads.append(json)
+            choice = next(choices)
+            return SimpleNamespace(status_code=200, json=lambda: {"choices": [choice]})
+
+    client = LLMClient(LLMConfig(
+        api_key="test", api_base="https://api.deepseek.com/v1",
+        model="deepseek-v4-flash", max_tokens=2048,
+    ), session=Session())
+    result = client.complete_json([{"role": "user", "content": "Return JSON"}], expected_field=("items", list))
+
+    assert result.ok and result.finish_reason == "stop"
+    assert [payload["max_tokens"] for payload in payloads] == [2048, 4096]
+    assert all(payload["thinking"] == {"type": "disabled"} for payload in payloads)
+
+
+def test_deepseek_successful_json_stops_after_one_request():
+    from types import SimpleNamespace
+
+    payloads = []
+
+    class Session:
+        def post(self, url, *, json, **kwargs):
+            payloads.append(json)
+            return SimpleNamespace(status_code=200, json=lambda: {
+                "choices": [{"message": {"content": '{"items":[]}'}, "finish_reason": "stop"}],
+            })
+
+    client = LLMClient(LLMConfig(
+        api_key="test", api_base="https://api.deepseek.com/v1",
+        model="deepseek-v4-flash", thinking="auto",
+    ), session=Session())
+    assert client.complete_json([{"role": "user", "content": "Return JSON"}]).ok
+    assert len(payloads) == 1
+    assert "thinking" not in payloads[0]
+
+
 def test_empty_content_with_reasoning_content():
     class Response:
         status_code = 200
