@@ -363,3 +363,30 @@ def test_fallback_optional_empty_github_variables_use_defaults(monkeypatch):
     assert client.fallback.config.max_tokens == 2048
     assert client.fallback.config.timeout == 60.0
     assert client.fallback.config.thinking == "disabled"
+
+
+def test_weekly_response_schema_failure_switches_to_fallback():
+    def response(content):
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {"choices": [{"message": {"content": content}}]}
+
+        return Response()
+
+    responses = iter([response('{"projects": []}'), response('{"items": []}')])
+
+    class Session:
+        def post(self, *args, **kwargs):
+            return next(responses)
+
+    session = Session()
+    client = FallbackLLMClient(
+        LLMClient(LLMConfig(api_key="primary", model="primary"), session=session),
+        LLMClient(LLMConfig(api_key="fallback", model="deepseek-v4-flash"), session=session),
+    )
+    result = client.complete_json([{"role": "user", "content": "Return items"}], expected_field=("items", list))
+    assert result.ok
+    assert result.model == "deepseek-v4-flash"
+    assert client.last_call_diagnostics["failover_reason"] == "invalid_schema"

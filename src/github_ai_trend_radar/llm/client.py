@@ -11,13 +11,20 @@ from typing import Any
 import requests
 
 from github_ai_trend_radar.llm.config import LLMConfig
+from github_ai_trend_radar.llm.json_utils import parse_json_or_error
 from github_ai_trend_radar.llm.errors import LLMResult
 from github_ai_trend_radar.llm.errors import (
     ERROR_AUTH_FAILED,
     ERROR_EMPTY_CONTENT,
+    ERROR_HTTP,
+    ERROR_MISSING_API_KEY,
+    ERROR_NETWORK,
+    ERROR_PARSE_FAILED,
+    ERROR_PROVIDER_PARAMETER,
     ERROR_PROVIDER_POLICY_BLOCKED,
     ERROR_QUOTA_EXCEEDED,
     ERROR_RATE_LIMITED,
+    ERROR_TIMEOUT,
 )
 from github_ai_trend_radar.llm.providers.anthropic_compatible import AnthropicCompatibleProvider
 from github_ai_trend_radar.llm.providers.kimi_code import KimiCodeProvider
@@ -48,8 +55,17 @@ class LLMClient:
         self.last_call_diagnostics = _call_diagnostics(result, self.config.provider, self.model)
         return result
 
-    def complete_json(self, messages: list[dict], **kwargs) -> LLMResult:
+    def complete_json(self, messages: list[dict], *, expected_field=None, **kwargs) -> LLMResult:
         result = self.provider.complete(messages, json_mode=True, **kwargs)
+        if result.ok:
+            payload, error = parse_json_or_error(result.content)
+            if not error and expected_field:
+                key, field_type = expected_field
+                if not isinstance(payload.get(key), field_type):
+                    error = f"Missing or invalid JSON field: {key}"
+                    result = replace(result, ok=False, error_type="invalid_schema", error_message=error)
+            if error and result.ok:
+                result = replace(result, ok=False, error_type=ERROR_PARSE_FAILED, error_message=error)
         self.last_call_diagnostics = _call_diagnostics(result, self.config.provider, self.model)
         return result
 
@@ -66,14 +82,13 @@ class LLMClient:
 
     @classmethod
     def for_stage(cls, stage: str, *, session: requests.Session | None = None) -> "LLMClient | FallbackLLMClient":
-        primary = LLMConfig.from_env(stage=stage)
+        primary = LLMConfig.from_research_env() if stage == "deep_research" else LLMConfig.from_env(stage=stage)
         fallback_prefix = f"{stage.upper()}_LLM_FALLBACK_"
         env = os.environ
-        # A report fallback is a sensible shared emergency provider for the
-        # short-form scoring stage too. A dedicated scoring fallback wins.
-        if stage == "scoring" and not env.get(fallback_prefix + "API_KEY"):
+        # A stage-specific fallback wins over the shared report provider.
+        if not env.get(fallback_prefix + "API_KEY", "").strip():
             fallback_prefix = "REPORT_LLM_FALLBACK_"
-        fallback_key = env.get(fallback_prefix + "API_KEY")
+        fallback_key = env.get(fallback_prefix + "API_KEY", "").strip()
         if not fallback_key:
             return cls(primary, session=session)
         fallback = LLMConfig(
@@ -186,16 +201,23 @@ class FallbackLLMClient:
         return client
 
     def _should_fail_over(self, result: LLMResult) -> bool:
-        kimi_recoverable = {
+        recoverable_errors = {
             ERROR_QUOTA_EXCEEDED,
             ERROR_RATE_LIMITED,
             ERROR_AUTH_FAILED,
             ERROR_PROVIDER_POLICY_BLOCKED,
             ERROR_EMPTY_CONTENT,
+            ERROR_HTTP,
+            ERROR_MISSING_API_KEY,
+            ERROR_NETWORK,
+            ERROR_PARSE_FAILED,
+            ERROR_PROVIDER_PARAMETER,
+            ERROR_TIMEOUT,
+            "invalid_schema",
         }
         if (
             result.ok
-            or result.error_type not in kimi_recoverable
+            or result.error_type not in recoverable_errors
             or self.active is not self.primary
             or not self.fallback.available
         ):

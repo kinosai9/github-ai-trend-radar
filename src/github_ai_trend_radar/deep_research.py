@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from github_ai_trend_radar.collectors.github_repo import GitHubRepoClient
 from github_ai_trend_radar.llm.client import LLMClient
-from github_ai_trend_radar.llm.config import LLMConfig
 from github_ai_trend_radar.research.code_analyzer import analyze_code_architecture
 from github_ai_trend_radar.research.collector import ResearchCollector
 from github_ai_trend_radar.research.comparable_finder import find_comparable_projects
@@ -111,10 +110,9 @@ def run_deep_research(
     }
     if use_llm:
         if llm_client is None:
-            llm_config = LLMConfig.from_research_env()
+            llm_client = LLMClient.for_stage("deep_research")
             if llm_timeout is not None:
-                llm_config = replace(llm_config, timeout=llm_timeout)
-            llm_client = LLMClient(llm_config)
+                llm_client = llm_client.with_timeout(llm_timeout)
         llm_analysis = run_staged_llm_analysis(payload, client=llm_client, stages=llm_stages)
         payload["llm_analysis"] = llm_analysis
         if llm_analysis.get("failed_count"):

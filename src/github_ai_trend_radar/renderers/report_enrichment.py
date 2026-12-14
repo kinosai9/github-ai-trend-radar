@@ -238,13 +238,15 @@ def _client_diagnostic(
     diagnostic.setdefault("model", getattr(client, "model", ""))
     diagnostic.setdefault("fallback_attempted", False)
     diagnostic["error_message"] = _safe_error_message(diagnostic.get("error_message"))
+    if diagnostic.get("initial_error_message"):
+        diagnostic["initial_error_message"] = _safe_error_message(diagnostic["initial_error_message"])
     return diagnostic
 
 
 def _safe_error_message(value: Any) -> str:
     text = str(value or "").replace("\n", " ").replace("\r", " ").strip()
     text = re.sub(r"(?i)(bearer\s+)[^\s]+", r"\1***", text)
-    text = re.sub(r"(?i)\b(sk|ghp|gho|github_pat)_[A-Za-z0-9_-]+", "***", text)
+    text = re.sub(r"(?i)\b(sk[-_]|ghp_|gho_|github_pat_)[A-Za-z0-9_-]+", "***", text)
     return text[:300]
 
 

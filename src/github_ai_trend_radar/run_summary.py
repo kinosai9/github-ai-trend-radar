@@ -47,6 +47,7 @@ def write_run_summary(
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "status": _combined_status(existing.get("status") if isinstance(existing, dict) else None, status),
         "sources": report.get("data_sources", []),
+        "weekly_community": (report.get("weekly_community") or {}).get("diagnostics", {}),
         "counts": {
             "collection": stats.get("collection_counts", {}),
             "scored_buckets": stats.get("bucket_counts", {}),
